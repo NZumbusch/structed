@@ -269,7 +269,6 @@
     font-size: 0.85rem;
     line-height: 1.4;
     text-align: left;
-    transition: top var(--dur) var(--ease);
   }
   button.card {
     cursor: pointer;
