@@ -9,6 +9,7 @@
   import { copyText } from '../lib/clipboard';
   import { allCommands, markUsed, recentCommands, type Command } from '../lib/commands.svelte';
   import { comboFor, displayCombo } from '../lib/shortcuts';
+  import { commentsInDraft } from '../lib/textComment';
 
   /** the text is searched from this many characters on, and shows at most this many places */
   const TEXT_MIN = 3;
@@ -145,6 +146,25 @@
             });
           }
         }
+      }
+      // comments on passages of the text: by their words, or all of them for "comment"
+      if (qq) {
+        const all = score(`${t('Comments')} comments kommentare`, qq) > 0;
+        for (const f of flatten(ui.projectId))
+          for (const c of commentsInDraft(f.h.draft)) {
+            const sc = all ? 2 : score(`${c.text} ${c.passage}`, qq);
+            if (!sc) continue;
+            out.push({
+              icon: 'comment',
+              label: c.text || t('(empty)'),
+              sub: `„${c.passage.length > 40 ? c.passage.slice(0, 40) + '…' : c.passage}“ · ${f.num} ${f.h.title || t('Untitled')}`,
+              score: sc + 1,
+              run: () => {
+                ui.stage = 'write';
+                ui.writeJump = { headingId: f.h.id, text: c.passage, nth: 0 };
+              }
+            });
+          }
       }
       for (const f of flatten(ui.projectId)) {
         const sc = score(f.h.title + ' ' + f.h.body, qq);

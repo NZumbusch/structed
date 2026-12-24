@@ -76,3 +76,75 @@ export function addComment(editor: Editor): CommentAt | null {
   editor.view.dispatch(editor.state.tr.addMark(from, to, type.create({ id, text: '' })));
   return { id, text: '', from, to };
 }
+
+/** All comments of the text, in reading order. */
+export function allComments(editor: Editor): CommentAt[] {
+  const type = editor.schema.marks.textComment;
+  if (!type) return [];
+  const seen = new Map<string, CommentAt>();
+  editor.state.doc.descendants((n, pos) => {
+    for (const m of n.marks) {
+      if (m.type !== type) continue;
+      const id = String(m.attrs.id);
+      const c = seen.get(id);
+      if (c) c.to = pos + n.nodeSize;
+      else seen.set(id, { id, text: String(m.attrs.text ?? ''), from: pos, to: pos + n.nodeSize });
+    }
+  });
+  return [...seen.values()];
+}
+
+/**
+ * Bring a removed comment back (Undo of "Resolve"): on the same words, also when text before
+ * them changed meanwhile. False when the passage is no longer there.
+ */
+export function restoreComment(editor: Editor, c: CommentAt, passage: string): boolean {
+  if (editor.isDestroyed) return false;
+  const doc = editor.state.doc;
+  const same = (from: number, to: number) => to <= doc.content.size && doc.textBetween(from, to, ' ', ' ') === passage;
+  let at: { from: number; to: number } | null = same(c.from, c.to) ? { from: c.from, to: c.to } : null;
+  if (!at && passage) {
+    // the passage moved: find the occurrence nearest to where it was
+    let best = Infinity;
+    doc.descendants((n, pos) => {
+      if (!n.isTextblock) return true;
+      const text = n.textBetween(0, n.content.size, ' ', ' ');
+      for (let i = text.indexOf(passage); i >= 0; i = text.indexOf(passage, i + 1)) {
+        const from = pos + 1 + i;
+        if (same(from, from + passage.length) && Math.abs(from - c.from) < best) {
+          best = Math.abs(from - c.from);
+          at = { from, to: from + passage.length };
+        }
+      }
+      return false;
+    });
+  }
+  if (!at) return false;
+  const type = editor.schema.marks.textComment;
+  const { from, to } = at;
+  editor.view.dispatch(editor.state.tr.addMark(from, to, type.create({ id: c.id, text: c.text })));
+  return true;
+}
+
+type JNode = { type?: string; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: JNode[] };
+/** The comments in a saved section text (ProseMirror JSON): their words and their passage. */
+export function commentsInDraft(json: string | undefined): { id: string; text: string; passage: string }[] {
+  if (!json || !json.includes('textComment')) return [];
+  const out = new Map<string, { id: string; text: string; passage: string }>();
+  const walk = (n: JNode) => {
+    for (const m of n.marks ?? []) {
+      if (m.type !== 'textComment') continue;
+      const id = String(m.attrs?.id);
+      const c = out.get(id) ?? { id, text: String(m.attrs?.text ?? ''), passage: '' };
+      c.passage += n.text ?? '';
+      out.set(id, c);
+    }
+    n.content?.forEach(walk);
+  };
+  try {
+    walk(JSON.parse(json));
+  } catch {
+    return [];
+  }
+  return [...out.values()];
+}

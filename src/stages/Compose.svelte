@@ -14,7 +14,7 @@
   import { findIn } from '../lib/typing';
   import { footnoteContent, footnotePlain, wholeText, type PMNode } from '../lib/footnote';
   import { pickCrossRef } from '../lib/xref.svelte';
-  import CommentCard from '../components/CommentCard.svelte';
+  import CommentMargin from '../components/CommentMargin.svelte';
   import TextHistory from '../components/TextHistory.svelte';
   import { recordVersion } from '../lib/textHistory';
   import { hintsKey } from '../lib/hints';
@@ -283,7 +283,8 @@
   }
 
   // ---- focus mode ----
-  let scroller: HTMLDivElement;
+  let scroller = $state<HTMLDivElement>()!;
+  let paper = $state<HTMLElement>();
   const focus = $derived(ui.focus);
   const showNotes = $derived(focus ? settings.focusNotes : settings.writeNotes);
   const quotesOpen = $derived(ui.narrow ? ui.panelMobileOpen : settings.focusQuotes);
@@ -637,7 +638,7 @@
     <FindBar bind:this={findBar} editors={orderedEditors} {tick} bind:replace={findReplace} bind:query={findQuery} bind:caseSensitive={findCase} bind:active={findActive} initial={findInitial} onclose={() => ((finding = false), (findReplace = false))} />
   {/if}
 
-  <article class="paper">
+  <article class="paper" bind:this={paper}>
     <h1 class="dtitle">{project.title || t('Untitled project')}</h1>
     {#if project.subtitle}<p class="dsub">{project.subtitle}</p>{/if}
     {#each flat as f (f.h.id)}
@@ -699,7 +700,7 @@
     onclose={() => (historyOf = null)}
   />
 {/if}
-<CommentCard bind:this={commentCard} editor={activeEditor} {tick} {scrollTick} />
+<CommentMargin bind:this={commentCard} editor={activeEditor} editors={orderedEditors} {tick} {scrollTick} {scroller} {paper} />
 <CiteSuggest />
 {#if picking}
   <Modal title={t('Insert quote')} onclose={() => (picking = false)} width="980px">
