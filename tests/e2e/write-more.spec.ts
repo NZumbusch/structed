@@ -114,9 +114,15 @@ test('comment on a passage: write it, find it again, resolve it', async ({ page 
   // back in the passage: the card shows the comment
   await ed.locator('.tc').click();
   await expect(card.getByRole('textbox')).toHaveValue('Is the page right?');
+  // "Resolve" removes it, with Undo in the message bringing it back with its words
   await card.getByRole('button', { name: 'Resolve' }).click();
   await expect(ed.locator('.tc')).toHaveCount(0);
   await expect(ed).toContainText('Check this source later.');
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(ed.locator('.tc')).toHaveAttribute('title', 'Is the page right?');
+  await ed.locator('.tc').click();
+  await card.getByRole('button', { name: 'Resolve' }).click();
+  await expect(ed.locator('.tc')).toHaveCount(0);
   // an empty comment is dropped again when left
   await ed.click();
   await page.keyboard.press('End');
@@ -124,8 +130,35 @@ test('comment on a passage: write it, find it again, resolve it', async ({ page 
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('Check this source later.');
   await page.keyboard.press('Control+Alt+m');
   await expect(card).toBeVisible();
-  await card.getByRole('button', { name: 'Close' }).click();
+  await card.getByRole('button', { name: 'Done' }).click();
   await expect(ed.locator('.tc')).toHaveCount(0);
+});
+
+test('comments stand in the margin beside the text, and Ctrl+K finds them', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the margin needs room beside the page');
+  const ed = page.locator('.compose .ProseMirror').first();
+  await ed.click();
+  await page.keyboard.type('First claim here. Second claim there.');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+Alt+m');
+  const card = page.getByRole('group', { name: 'Comment' });
+  await card.getByRole('textbox').fill('Needs a source');
+  await card.getByRole('button', { name: 'Done' }).click();
+  await expect(card).toHaveCount(0);
+  // the saved comment stays visible to the right of the text
+  const margin = page.getByRole('region', { name: 'Comments' });
+  const note = margin.getByRole('button', { name: 'Needs a source' });
+  await expect(note).toBeVisible();
+  const [nb, eb] = [await note.boundingBox(), await ed.boundingBox()];
+  expect(nb!.x).toBeGreaterThan(eb!.x + eb!.width - 10);
+  // clicking it opens it for editing
+  await note.click();
+  await expect(card.getByRole('textbox')).toHaveValue('Needs a source');
+  await card.getByRole('textbox').press('Escape');
+  // the palette lists comments and jumps to the passage
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search and commands' }).fill('needs a source');
+  await expect(page.getByRole('option', { name: /Needs a source/ })).toBeVisible();
 });
 
 test('earlier versions of a section: slide back, see the change, restore', async ({ page }) => {

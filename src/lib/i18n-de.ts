@@ -1011,4 +1011,8 @@ export const de: Record<string, string> = {
   "Search and commands": "Suche und Befehle",
   "Results": "Ergebnisse",
   "Commands only (like Ctrl+K, then “>”)": "Nur Befehle (wie Strg+K, dann „>“)",
+  "Open comment": "Kommentar öffnen",
+  "Save and close": "Speichern und schließen",
+  "Resolve (removes the comment; Undo brings it back)": "Erledigt (entfernt den Kommentar; Rückgängig holt ihn zurück)",
+  "The passage has changed; the comment could not be brought back": "Die Stelle hat sich geändert; der Kommentar konnte nicht zurückgeholt werden",
 };
