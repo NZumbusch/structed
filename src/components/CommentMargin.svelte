@@ -122,9 +122,12 @@
 
   // ---------- where the cards go ----------
   const MARGIN_W = 260;
-  /** the column beside the page, when there is room for it */
+  /**
+   * The column beside the page, when there is room for it. It lives inside the scrolling
+   * area, in the coordinates of its content: the browser scrolls it with the text, so the
+   * cards never lag behind (no repositioning on scroll).
+   */
   const column = $derived.by(() => {
-    void scrollTick;
     void tick;
     void winW;
     void winH;
@@ -133,27 +136,32 @@
     const p = paper.getBoundingClientRect();
     const room = s.right - p.right;
     if (room < 200) return null;
-    const bar = scroller.querySelector<HTMLElement>(':scope > .bar, :scope > .fbar');
-    const top = s.top + (bar && getComputedStyle(bar).position === 'sticky' && bar.classList.contains('bar') ? bar.offsetHeight : 0);
     const width = Math.min(MARGIN_W, room - 24);
     // the page's right padding is free too: the column starts just past the text
-    const left = Math.min(p.right - 8, s.right - width - 16);
-    return { left, top, bottom: s.bottom, width };
+    const left = Math.min(p.right - 8, s.right - width - 16) - s.left + scroller.scrollLeft;
+    return { left, width };
   });
 
-  /** every comment of the text with the height of its passage (in the column's coordinates) */
+  /** moves the column into the scrolling area */
+  function into(node: HTMLElement, target: HTMLElement | undefined) {
+    target?.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
+  /** every comment of the text at the height of its passage (in the content's coordinates) */
   let heights = $state<Record<string, number>>({});
   const cards = $derived.by(() => {
-    void scrollTick;
     void tick;
     const col = column;
-    if (!col) return [];
+    if (!col || !scroller) return [];
+    // the scroll position at this moment, so a re-layout while scrolled stays right
+    const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
     const list: { ed: Editor; c: CommentAt; want: number }[] = [];
     for (const ed of editors()) {
       if (ed.isDestroyed) continue;
       for (const c of allComments(ed)) {
         try {
-          list.push({ ed, c, want: ed.view.coordsAtPos(c.from).top - col.top - 4 });
+          list.push({ ed, c, want: ed.view.coordsAtPos(c.from).top - origin - 4 });
         } catch {
           /* not laid out */
         }
@@ -168,10 +176,7 @@
     const start = open >= 0 ? open : 0;
     for (let i = start + 1; i < list.length; i++) tops[i] = Math.max(list[i].want, tops[i - 1] + h(list[i - 1].c.id));
     for (let i = start - 1; i >= 0; i--) tops[i] = Math.min(list[i].want, tops[i + 1] - h(list[i].c.id));
-    const out = list.map((x, i) => ({ ed: x.ed, c: x.c, top: tops[i], open: i === open }));
-    // only the ones that are (nearly) in view
-    const visible = col.bottom - col.top;
-    return out.filter((x) => x.top > -400 && x.top < visible + 100);
+    return list.map((x, i) => ({ ed: x.ed, c: x.c, top: Math.max(0, tops[i]), open: i === open }));
   });
 
   /** without a column: the open comment just below its passage */
@@ -215,7 +220,7 @@
 {/snippet}
 
 {#if column}
-  <div class="layer" style="left:{column.left}px; top:{column.top}px; width:{column.width}px; height:{Math.max(0, column.bottom - column.top)}px" aria-label={t('Comments')} role="region">
+  <div class="layer" use:into={scroller} style="left:{column.left}px; width:{column.width}px" aria-label={t('Comments')} role="region">
     {#each cards as k (k.c.id)}
       {#if k.open}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -247,9 +252,10 @@
 
 <style>
   .layer {
-    position: fixed;
+    position: absolute;
+    top: 0;
+    height: 0;
     z-index: 2;
-    overflow: hidden;
     pointer-events: none;
   }
   .card {

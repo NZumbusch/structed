@@ -711,6 +711,7 @@
 
 <style>
   .compose {
+    position: relative; /* the comment column beside the page scrolls with it */
     height: 100%;
     counter-reset: fn;
   }

@@ -151,6 +151,20 @@ test('comments stand in the margin beside the text, and Ctrl+K finds them', asyn
   await expect(note).toBeVisible();
   const [nb, eb] = [await note.boundingBox(), await ed.boundingBox()];
   expect(nb!.x).toBeGreaterThan(eb!.x + eb!.width - 10);
+  // it scrolls with the text in the same frame (it lives in the scrolling area)
+  const offset = () =>
+    page.evaluate(() => {
+      const sc = document.querySelector('.compose')!;
+      const before = (document.querySelector('.layer .card') as HTMLElement).getBoundingClientRect().top - document.querySelector('.compose .tc')!.getBoundingClientRect().top;
+      sc.scrollTop += 40;
+      const after = (document.querySelector('.layer .card') as HTMLElement).getBoundingClientRect().top - document.querySelector('.compose .tc')!.getBoundingClientRect().top;
+      return Math.abs(after - before);
+    });
+  await page.evaluate(() => {
+    const p = document.querySelector('.compose .paper') as HTMLElement;
+    p.style.paddingBottom = '2000px';
+  });
+  expect(await offset()).toBeLessThan(1);
   // clicking it opens it for editing
   await note.click();
   await expect(card.getByRole('textbox')).toHaveValue('Needs a source');
